@@ -142,3 +142,14 @@ Slang, source files in `app/assets/i18n/` (`<locale>.json` plus `_missing_transl
 ## Release notes
 
 `app/pubspec.yaml`'s version must match `#define MyAppVersion` in `support/scripts/compile_windows_exe-inno.iss` and the `version` in `cli/Cargo.toml` (the CLI prints it in its start banner) — CI fails on a mismatch. Platform build commands and release steps are documented in `README.md` ("Building") and `CONTRIBUTING.md` ("Release").
+
+## Website Sync Rule (Mandatory)
+
+Note: The VeSec GitHub Pages landing site lives in `website/` (not `docs/`, which holds `TERMUX_AUTOMATION.md`).
+
+**Every future feature addition, modification, or improvement to VeSec MUST also be reflected on the `website/` site in the same commit/PR:**
+
+- **Major user-facing features:** Update or add a headline card in `website/index.html` (`<div class="features-grid">`) and keep the copy concise and Arabic-first RTL.
+- **Technical details, smaller enhancements, and bug fixes:** Update `website/features.json` (`categories`) so the collapsible full-features accordion stays accurate.
+- **Changelog / What's New:** Append a new entry at the top of `changelog` in `website/features.json` (grouped by `date`, `title`, `tag`, and `items`) so the collapsible **«آخر التحديثات / What's New»** section stays up to date without rewriting the main feature cards.
+- **Cache busting:** Bump `?v=` query parameters in `website/index.html` (for `style.css`/`script.js`) and `FEATURES_JSON_URL` in `website/script.js` whenever those files change, keeping `{ cache: 'no-store' }` on fetches.

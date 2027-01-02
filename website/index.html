@@ -40,8 +40,8 @@
       href="https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="style.css?v=7" />
-    <script src="script.js?v=9" defer></script>
+    <link rel="stylesheet" href="style.css?v=8" />
+    <script src="script.js?v=10" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#main">انتقل إلى المحتوى</a>
@@ -344,12 +344,60 @@
               <h3>أيقونة عائمة وتصوير سريع</h3>
               <p>على Android، التقط لقطات الشاشة أو سجّل الشاشة من الأيقونة العائمة مع أزرار تحكم فورية داخل الإشعار.</p>
             </article>
+
+            <article class="card feature-card">
+              <div class="icon-box" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                  <rect x="3" y="5.5" width="13.5" height="13" rx="2.2" stroke="currentColor" stroke-width="1.9" />
+                  <path
+                    d="M16.5 10L21 7.5V16.5L16.5 14"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+              </div>
+              <h3>تسجيل شاشة احترافي (FFmpeg)</h3>
+              <p>على Windows، دقة أصلية مع تسريع العتاد وتراجع تلقائي، خيار 30/60 FPS، مزامنة الصوت، مؤقت مباشر، ومشاركة فورية.</p>
+            </article>
+
+            <article class="card feature-card">
+              <div class="icon-box" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M3 12C5.2 7.8 8.4 6 12 6C15.6 6 18.8 7.8 21 12C18.8 16.2 15.6 18 12 18C8.4 18 5.2 16.2 3 12Z"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linejoin="round"
+                  />
+                  <path d="M4 4L20 20" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                </svg>
+              </div>
+              <h3>تسجيل خفي بدون عناصر مزعجة</h3>
+              <p>إخفاء أدوات التحكم من الفيديو المسجّل: عبر <code>WDA_EXCLUDEFROMCAPTURE</code> على Windows ووضع الإشعار فقط افتراضيًا على Android.</p>
+            </article>
+
+            <article class="card feature-card">
+              <div class="icon-box" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M12 3L5.5 6V11.2C5.5 15.7 8.3 19.6 12 21C15.7 19.6 18.5 15.7 18.5 11.2V6L12 3Z"
+                    stroke="currentColor"
+                    stroke-width="1.9"
+                    stroke-linejoin="round"
+                  />
+                  <path d="M9.5 12H14.5M12 9.5V14.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" />
+                </svg>
+              </div>
+              <h3>تشخيص أخطاء ذكي وآمن</h3>
+              <p>فحص أوفلاين 100% مع إخفاء البيانات الحساسة وحلول آمنة معتمدة، وتشخيص Gemini BYOK عند الطلب فقط.</p>
+            </article>
           </div>
 
           <details class="features-accordion" id="full-features-disclosure">
             <summary class="features-accordion-summary">
               <span class="features-accordion-title">عرض القائمة الكاملة لمميزات VeSec</span>
-              <span class="features-accordion-meta" id="features-count-badge" aria-live="polite">5 أقسام</span>
+              <span class="features-accordion-meta" id="features-count-badge" aria-live="polite">6 أقسام</span>
             </summary>
             <div class="features-accordion-body">
               <div class="features-accordion-toolbar">
@@ -367,6 +415,21 @@
               </div>
               <div id="features-categories" class="accordion features-categories" aria-label="أقسام مميزات VeSec">
                 <p class="features-loading">جارٍ تحميل قائمة المميزات...</p>
+              </div>
+            </div>
+          </details>
+
+          <details class="features-accordion" id="whats-new-disclosure">
+            <summary class="features-accordion-summary">
+              <span class="features-accordion-title">آخر التحديثات / What's New</span>
+              <span class="features-accordion-meta" id="whats-new-count-badge" aria-live="polite">سجل التغييرات</span>
+            </summary>
+            <div class="features-accordion-body">
+              <p class="features-accordion-hint" style="margin-block-end: 0.9rem">
+                أبرز الإضافات والتحسينات والإصلاحات الأخيرة مرتّبة حسب التاريخ.
+              </p>
+              <div id="whats-new-list" class="changelog-list" aria-label="سجل آخر التحديثات">
+                <p class="features-loading">جارٍ تحميل سجل التحديثات...</p>
               </div>
             </div>
           </details>

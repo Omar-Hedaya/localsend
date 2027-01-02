@@ -420,7 +420,75 @@ function initSpeedEstimator() {
   render();
 }
 
-const FEATURES_JSON_URL = 'features.json?v=1';
+const FEATURES_JSON_URL = 'features.json?v=2';
+
+function renderWhatsNewChangelog(entries) {
+  const list = document.getElementById('whats-new-list');
+  const badge = document.getElementById('whats-new-count-badge');
+  if (!list) return;
+
+  if (!Array.isArray(entries) || entries.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'features-loading';
+    empty.textContent = 'لا توجد تحديثات مسجّلة حاليًا.';
+    list.replaceChildren(empty);
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+  entries.forEach((entry) => {
+    const article = document.createElement('article');
+    article.className = 'changelog-entry';
+
+    const head = document.createElement('div');
+    head.className = 'changelog-entry-head';
+
+    const titleWrap = document.createElement('div');
+    titleWrap.className = 'changelog-entry-title-wrap';
+
+    if (typeof entry?.tag === 'string' && entry.tag.trim()) {
+      const tag = document.createElement('span');
+      tag.className = 'changelog-tag';
+      tag.textContent = entry.tag.trim();
+      titleWrap.appendChild(tag);
+    }
+
+    const title = document.createElement('strong');
+    title.textContent = typeof entry?.title === 'string' ? entry.title : '';
+    titleWrap.appendChild(title);
+
+    head.appendChild(titleWrap);
+
+    if (typeof entry?.date === 'string' && entry.date.trim()) {
+      const date = document.createElement('span');
+      date.className = 'changelog-date';
+      date.textContent = entry.date.trim();
+      head.appendChild(date);
+    }
+
+    article.appendChild(head);
+
+    const items = Array.isArray(entry?.items) ? entry.items : [];
+    if (items.length > 0) {
+      const ul = document.createElement('ul');
+      ul.className = 'changelog-items';
+      items.forEach((text) => {
+        if (typeof text !== 'string' || !text.trim()) return;
+        const li = document.createElement('li');
+        li.textContent = text.trim();
+        ul.appendChild(li);
+      });
+      article.appendChild(ul);
+    }
+
+    fragment.appendChild(article);
+  });
+
+  list.replaceChildren(fragment);
+  if (badge) {
+    badge.textContent = `${entries.length} تحديثات`;
+  }
+}
 
 function initFullFeaturesAccordion() {
   const container = document.getElementById('features-categories');
@@ -559,12 +627,14 @@ function initFullFeaturesAccordion() {
       const categories = Array.isArray(data?.categories) ? data.categories : [];
       if (categories.length === 0) throw new Error('Empty features list');
       renderCategories(categories);
+      renderWhatsNewChangelog(data?.changelog);
     })
     .catch(() => {
       const fallback = document.createElement('p');
       fallback.className = 'features-loading';
       fallback.textContent = 'تعذر تحميل قائمة المميزات حاليًا. حاول تحديث الصفحة.';
       container.replaceChildren(fallback);
+      renderWhatsNewChangelog([]);
     });
 }
 
