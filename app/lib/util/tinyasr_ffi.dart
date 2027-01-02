@@ -22,18 +22,20 @@ typedef _FreeDart = void Function(ffi.Pointer<ffi.Void> ptr);
 typedef _VersionNative = ffi.Uint32 Function();
 typedef _VersionDart = int Function();
 
-typedef _LoadFileNative = ffi.Pointer<_TinyAsrModels> Function(
-  ffi.Pointer<ffi.Uint8> asrPath,
-  ffi.Pointer<ffi.Uint8> vadPath,
-  ffi.Pointer<ffi.Uint8> err,
-  ffi.Size errLen,
-);
-typedef _LoadFileDart = ffi.Pointer<_TinyAsrModels> Function(
-  ffi.Pointer<ffi.Uint8> asrPath,
-  ffi.Pointer<ffi.Uint8> vadPath,
-  ffi.Pointer<ffi.Uint8> err,
-  int errLen,
-);
+typedef _LoadFileNative =
+    ffi.Pointer<_TinyAsrModels> Function(
+      ffi.Pointer<ffi.Uint8> asrPath,
+      ffi.Pointer<ffi.Uint8> vadPath,
+      ffi.Pointer<ffi.Uint8> err,
+      ffi.Size errLen,
+    );
+typedef _LoadFileDart =
+    ffi.Pointer<_TinyAsrModels> Function(
+      ffi.Pointer<ffi.Uint8> asrPath,
+      ffi.Pointer<ffi.Uint8> vadPath,
+      ffi.Pointer<ffi.Uint8> err,
+      int errLen,
+    );
 
 typedef _FreeModelsNative = ffi.Void Function(ffi.Pointer<_TinyAsrModels> m);
 typedef _FreeModelsDart = void Function(ffi.Pointer<_TinyAsrModels> m);
@@ -41,35 +43,39 @@ typedef _FreeModelsDart = void Function(ffi.Pointer<_TinyAsrModels> m);
 typedef _SetThreadsNative = ffi.Void Function(ffi.Pointer<_TinyAsrModels> m, ffi.Uint32 threads);
 typedef _SetThreadsDart = void Function(ffi.Pointer<_TinyAsrModels> m, int threads);
 
-typedef _SessionNewNative = ffi.Pointer<_TinyAsrSession> Function(
-  ffi.Pointer<_TinyAsrModels> m,
-  ffi.Pointer<ffi.Uint8> lang,
-  ffi.Pointer<ffi.Void> clock,
-  ffi.Uint32 beam,
-  ffi.Int32 lowCpu,
-  ffi.Pointer<ffi.Uint8> err,
-  ffi.Size errLen,
-);
-typedef _SessionNewDart = ffi.Pointer<_TinyAsrSession> Function(
-  ffi.Pointer<_TinyAsrModels> m,
-  ffi.Pointer<ffi.Uint8> lang,
-  ffi.Pointer<ffi.Void> clock,
-  int beam,
-  int lowCpu,
-  ffi.Pointer<ffi.Uint8> err,
-  int errLen,
-);
+typedef _SessionNewNative =
+    ffi.Pointer<_TinyAsrSession> Function(
+      ffi.Pointer<_TinyAsrModels> m,
+      ffi.Pointer<ffi.Uint8> lang,
+      ffi.Pointer<ffi.Void> clock,
+      ffi.Uint32 beam,
+      ffi.Int32 lowCpu,
+      ffi.Pointer<ffi.Uint8> err,
+      ffi.Size errLen,
+    );
+typedef _SessionNewDart =
+    ffi.Pointer<_TinyAsrSession> Function(
+      ffi.Pointer<_TinyAsrModels> m,
+      ffi.Pointer<ffi.Uint8> lang,
+      ffi.Pointer<ffi.Void> clock,
+      int beam,
+      int lowCpu,
+      ffi.Pointer<ffi.Uint8> err,
+      int errLen,
+    );
 
-typedef _SessionPushNative = ffi.Pointer<ffi.Uint8> Function(
-  ffi.Pointer<_TinyAsrSession> s,
-  ffi.Pointer<ffi.Float> pcm,
-  ffi.Size n,
-);
-typedef _SessionPushDart = ffi.Pointer<ffi.Uint8> Function(
-  ffi.Pointer<_TinyAsrSession> s,
-  ffi.Pointer<ffi.Float> pcm,
-  int n,
-);
+typedef _SessionPushNative =
+    ffi.Pointer<ffi.Uint8> Function(
+      ffi.Pointer<_TinyAsrSession> s,
+      ffi.Pointer<ffi.Float> pcm,
+      ffi.Size n,
+    );
+typedef _SessionPushDart =
+    ffi.Pointer<ffi.Uint8> Function(
+      ffi.Pointer<_TinyAsrSession> s,
+      ffi.Pointer<ffi.Float> pcm,
+      int n,
+    );
 
 typedef _SessionFinishNative = ffi.Pointer<ffi.Uint8> Function(ffi.Pointer<_TinyAsrSession> s);
 typedef _SessionFinishDart = ffi.Pointer<ffi.Uint8> Function(ffi.Pointer<_TinyAsrSession> s);

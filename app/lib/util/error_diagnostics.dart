@@ -314,7 +314,8 @@ class OfflineErrorMatcher {
       return const OfflineErrorMatch(
         ruleId: 'permission_denied_audio',
         titleAr: 'صلاحية الميكروفون مرفوضة',
-        explanationAr: 'يحتاج التطبيق إلى صلاحية الميكروفون (RECORD_AUDIO) لتسجيل الصوت أو الإملاء الصوتي. يمكنك منح الصلاحية من الإعدادات أو المتابعة بدون صوت.',
+        explanationAr:
+            'يحتاج التطبيق إلى صلاحية الميكروفون (RECORD_AUDIO) لتسجيل الصوت أو الإملاء الصوتي. يمكنك منح الصلاحية من الإعدادات أو المتابعة بدون صوت.',
         titleEn: 'Microphone Permission Denied',
         explanationEn: 'RECORD_AUDIO permission is required to record audio or use voice input.',
         suggestedFix: SafeFixAction.openAppSettings,
