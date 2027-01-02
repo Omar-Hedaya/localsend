@@ -12,6 +12,7 @@ import 'package:localsend_app/provider/network/nearby_devices_provider.dart';
 import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/error_diagnostics.dart';
 import 'package:localsend_app/util/images_to_pdf_helper.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
@@ -26,6 +27,7 @@ import 'package:localsend_app/widget/dialogs/batch_rename_dialog.dart';
 import 'package:localsend_app/widget/dialogs/batch_url_dialog.dart';
 import 'package:localsend_app/widget/dialogs/bookmarks_dialog.dart';
 import 'package:localsend_app/widget/dialogs/device_groups_dialog.dart';
+import 'package:localsend_app/widget/dialogs/error_diagnostic_dialog.dart';
 import 'package:localsend_app/widget/dialogs/favorites_qr_dialog.dart';
 import 'package:localsend_app/widget/dialogs/hotspot_qr_dialog.dart';
 import 'package:localsend_app/widget/dialogs/media_image_editor_dialog.dart';
@@ -88,7 +90,15 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
   void _onRecorderFailure() {
     final msg = WindowsScreenRecorder.instance.failure.value;
     if (msg == null || !mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg), duration: const Duration(seconds: 8)));
+    unawaited(
+      ErrorDiagnosticDialog.captureAndShow(
+        context,
+        feature: DiagnosticFeature.screenRecording,
+        error: msg,
+        rawLogs: WindowsScreenRecorder.instance.lastErrorLog,
+        persistence: ref.read(persistenceProvider),
+      ),
+    );
   }
 
   String _formatElapsed(Duration d) {
@@ -551,8 +561,12 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                           if (!mounted) return;
                           final file = stopResult.file;
                           if (file == null) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(stopResult.error ?? 'تعذر حفظ التسجيل')),
+                            await ErrorDiagnosticDialog.captureAndShow(
+                              context,
+                              feature: DiagnosticFeature.screenRecording,
+                              error: stopResult.error ?? 'تعذر حفظ التسجيل',
+                              rawLogs: WindowsScreenRecorder.instance.lastErrorLog,
+                              persistence: ref.read(persistenceProvider),
                             );
                             return;
                           }
@@ -577,8 +591,12 @@ class _SendTabModBarState extends State<SendTabModBar> with Refena {
                           final startResult = await WindowsRecordingDialog.open(context);
                           if (startResult == null || !mounted) return;
                           if (!startResult.started) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(startResult.error ?? 'تعذر بدء تسجيل الشاشة')),
+                            await ErrorDiagnosticDialog.captureAndShow(
+                              context,
+                              feature: DiagnosticFeature.screenRecording,
+                              error: startResult.error ?? 'تعذر بدء تسجيل الشاشة',
+                              rawLogs: WindowsScreenRecorder.instance.lastErrorLog,
+                              persistence: ref.read(persistenceProvider),
                             );
                           } else if (startResult.warning != null) {
                             ScaffoldMessenger.of(context).showSnackBar(

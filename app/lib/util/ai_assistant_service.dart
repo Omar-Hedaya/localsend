@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:localsend_app/provider/persistence_provider.dart';
+import 'package:localsend_app/util/error_diagnostics.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 
 /// Structured proposal returned by the AI assistant when it wants to perform a VeSec action.
@@ -594,6 +595,7 @@ class AiAssistantService {
     required PersistenceService persistence,
     required Map<String, dynamic> payload,
     AiRequestHandle? handle,
+    Duration timeout = const Duration(seconds: 90),
   }) async {
     final apiKey = persistence.getAiApiKey(AiProviderKind.gemini.id).trim();
     if (apiKey.isEmpty) {
@@ -601,15 +603,16 @@ class AiAssistantService {
     }
     final model = resolveModel(persistence, AiProviderKind.gemini);
     final uri = Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey');
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+    final connTimeout = timeout < const Duration(seconds: 15) ? timeout : const Duration(seconds: 15);
+    final client = HttpClient()..connectionTimeout = connTimeout;
     handle?.attach(client);
     try {
       if (handle?.isCancelled == true) throw StateError('CANCELLED');
-      final req = await client.postUrl(uri).timeout(const Duration(seconds: 30));
+      final req = await client.postUrl(uri).timeout(timeout);
       req.headers.contentType = ContentType.json;
       req.add(utf8.encode(jsonEncode(payload)));
-      final res = await req.close().timeout(const Duration(seconds: 90));
-      final body = await res.transform(utf8.decoder).join().timeout(const Duration(seconds: 45));
+      final res = await req.close().timeout(timeout);
+      final body = await res.transform(utf8.decoder).join().timeout(timeout);
       if (handle?.isCancelled == true) throw StateError('CANCELLED');
       if (res.statusCode == 404) {
         throw StateError(ModStrings.aiErrModelNotFound);
@@ -624,7 +627,9 @@ class AiAssistantService {
       if (decoded is Map<String, dynamic>) return decoded;
       throw StateError('Invalid JSON response.');
     } on TimeoutException {
-      throw StateError(ModStrings.aiErrTimeout90);
+      throw StateError(
+        timeout.inSeconds <= 20 ? 'انتهت مهلة الاتصال بـ Gemini (${timeout.inSeconds} ثانية).' : ModStrings.aiErrTimeout90,
+      );
     } catch (e) {
       if (handle?.isCancelled == true) throw StateError('CANCELLED');
       rethrow;
@@ -738,5 +743,112 @@ class AiAssistantService {
     };
     final json = await _postGeminiCancellable(persistence: persistence, payload: payload, handle: handle);
     return _extractGeminiText(json);
+  }
+
+  /// Defensively parses Gemini's diagnostic JSON output (stripping markdown fences if present)
+  /// and strictly validates `suggested_fix_id` against [SafeFixAction].
+  static AiDiagnosticResult parseAiDiagnosticJson(String rawText) {
+    var cleaned = rawText.trim();
+    if (cleaned.startsWith('```')) {
+      cleaned = cleaned.replaceFirst(RegExp(r'^```(?:json)?\s*', caseSensitive: false), '');
+      cleaned = cleaned.replaceFirst(RegExp(r'\s*```$'), '').trim();
+    }
+
+    dynamic decoded;
+    try {
+      decoded = jsonDecode(cleaned);
+    } catch (_) {
+      final firstBrace = cleaned.indexOf('{');
+      final lastBrace = cleaned.lastIndexOf('}');
+      if (firstBrace != -1 && lastBrace > firstBrace) {
+        try {
+          decoded = jsonDecode(cleaned.substring(firstBrace, lastBrace + 1));
+        } catch (_) {}
+      }
+    }
+
+    if (decoded is Map<String, dynamic>) {
+      final reasonRaw = decoded['reason']?.toString().trim() ?? '';
+      final stepsRaw = decoded['steps'];
+      final steps = <String>[];
+      if (stepsRaw is List) {
+        for (final item in stepsRaw) {
+          final s = item?.toString().trim() ?? '';
+          if (s.isNotEmpty) steps.add(s);
+        }
+      }
+      final rawFixId = decoded['suggested_fix_id']?.toString();
+      final validatedFix = SafeFixAction.fromId(rawFixId);
+      return AiDiagnosticResult(
+        reason: reasonRaw.isNotEmpty ? reasonRaw : 'تعذر استخراج تفسير واضح من رد الذكاء الاصطناعي.',
+        steps: steps,
+        suggestedFix: validatedFix,
+      );
+    }
+
+    return AiDiagnosticResult(
+      reason: cleaned.isNotEmpty ? cleaned : 'تعذر قراءة رد الذكاء الاصطناعي.',
+    );
+  }
+
+  /// On-demand error diagnosis using the user's existing Gemini BYOK key/model settings.
+  /// Sends ONLY the privacy-redacted [ErrorDiagnosticSnapshot] with a 15-second timeout
+  /// and records token usage via [PersistenceService.recordAiTokenUsage].
+  static Future<AiDiagnosticResult> diagnoseErrorWithGemini({
+    required PersistenceService persistence,
+    required ErrorDiagnosticSnapshot snapshot,
+    String languageCode = 'ar',
+    AiRequestHandle? handle,
+    Duration timeout = const Duration(seconds: 15),
+  }) async {
+    final isArabic = languageCode.toLowerCase().startsWith('ar');
+    final allowedIds = SafeFixAction.values.map((a) => '"${a.id}"').join(', ');
+    final redactedReport = snapshot.toRedactedReport();
+    final targetLang = isArabic ? 'Arabic' : 'English';
+
+    final prompt =
+        'You are a concise, expert troubleshooting assistant for the VeSec app (Android & Windows, Flutter/Rust/FFmpeg).\n'
+        'Analyze this privacy-redacted diagnostic snapshot and reply ONLY with strict JSON matching this exact schema:\n'
+        '{\n'
+        '  "reason": "Short, clear explanation of the likely root cause in $targetLang.",\n'
+        '  "steps": ["Optional actionable step 1 in $targetLang", "Optional step 2 in $targetLang"],\n'
+        '  "suggested_fix_id": one of [$allowedIds] or null if none apply\n'
+        '}\n'
+        'Rules:\n'
+        '- Output ONLY valid JSON. Do not include markdown fences or extra text.\n'
+        '- Never invent a suggested_fix_id outside the whitelist; use null if unsure.\n'
+        '- Keep "reason" concise (1-2 sentences) and "steps" to at most 3 short items.\n\n'
+        '$redactedReport';
+
+    final payload = <String, dynamic>{
+      'contents': [
+        {
+          'parts': [
+            {'text': prompt},
+          ],
+        },
+      ],
+      'generationConfig': {
+        'temperature': 0.1,
+        'responseMimeType': 'application/json',
+      },
+    };
+
+    final json = await _postGeminiCancellable(
+      persistence: persistence,
+      payload: payload,
+      handle: handle,
+      timeout: timeout,
+    );
+    final rawText = _extractGeminiText(json);
+    await _recordUsage(
+      persistence,
+      AiProviderKind.gemini,
+      _extractGeminiTokens(json),
+      '',
+      prompt,
+      rawText,
+    );
+    return parseAiDiagnosticJson(rawText);
   }
 }

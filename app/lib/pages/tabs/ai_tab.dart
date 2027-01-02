@@ -14,6 +14,7 @@ import 'package:localsend_app/provider/persistence_provider.dart';
 import 'package:localsend_app/provider/selection/selected_sending_files_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/ai_assistant_service.dart';
+import 'package:localsend_app/util/error_diagnostics.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
@@ -21,6 +22,7 @@ import 'package:localsend_app/util/tinyasr_ffi.dart';
 import 'package:localsend_app/util/tinyasr_service.dart';
 import 'package:localsend_app/widget/ai_rich_message.dart';
 import 'package:localsend_app/widget/ai_usage_cards.dart';
+import 'package:localsend_app/widget/dialogs/error_diagnostic_dialog.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:refena_flutter/refena_flutter.dart';
@@ -413,11 +415,19 @@ class _AiTabState extends State<AiTab> with Refena {
         setPcmChunkHandler(null);
         session.dispose();
         _micSession = null;
-        _showMicSnack(
-          Platform.isWindows
-              ? 'التقاط الميكروفون المباشر لـ Windows قيد التجهيز — يمكنك استخدام الكتابة أو النسخ.'
-              : 'تعذر تشغيل الميكروفون لالتقاط الصوت.',
-        );
+        if (Platform.isWindows) {
+          _showMicSnack('التقاط الميكروفون المباشر لـ Windows قيد التجهيز — يمكنك استخدام الكتابة أو النسخ.');
+        } else if (mounted) {
+          unawaited(
+            ErrorDiagnosticDialog.captureAndShow(
+              context,
+              feature: DiagnosticFeature.audio,
+              error: 'تعذر تشغيل الميكروفون لالتقاط الصوت.',
+              persistence: ref.read(persistenceProvider),
+              onRetryOperation: _toggleMicDictation,
+            ),
+          );
+        }
         return;
       }
 

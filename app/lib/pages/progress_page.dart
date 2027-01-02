@@ -12,6 +12,7 @@ import 'package:localsend_app/provider/file_transfer_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
 import 'package:localsend_app/provider/network/server/server_provider.dart';
 import 'package:localsend_app/provider/settings_provider.dart';
+import 'package:localsend_app/util/error_diagnostics.dart';
 import 'package:localsend_app/util/mod_strings.dart';
 import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/open_file.dart';
@@ -22,7 +23,7 @@ import 'package:localsend_app/util/notification_strings.dart';
 import 'package:localsend_app/util/ui/nav_bar_padding.dart';
 import 'package:localsend_app/widget/custom_progress_bar.dart';
 import 'package:localsend_app/widget/dialogs/cancel_session_dialog.dart';
-import 'package:localsend_app/widget/dialogs/error_dialog.dart';
+import 'package:localsend_app/widget/dialogs/error_diagnostic_dialog.dart';
 import 'package:localsend_app/widget/file_thumbnail.dart';
 import 'package:localsend_app/widget/speed_sparkline.dart';
 import 'package:localsend_isolates/model/dto/file_dto.dart';
@@ -455,9 +456,10 @@ class _ProgressPageState extends State<ProgressPage> with Refena {
                                       const SizedBox(width: 5),
                                       InkWell(
                                         onTap: () async {
-                                          await showDialog(
-                                            context: context,
-                                            builder: (_) => ErrorDialog(error: errorMessage!),
+                                          await ErrorDiagnosticDialog.captureAndShow(
+                                            context,
+                                            feature: DiagnosticFeature.fileTransfer,
+                                            error: errorMessage!,
                                           );
                                         },
                                         child: Padding(

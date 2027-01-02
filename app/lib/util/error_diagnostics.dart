@@ -250,6 +250,37 @@ class OfflineErrorMatch {
   });
 }
 
+/// Structured on-demand AI diagnosis result with strict [SafeFixAction] whitelist validation.
+class AiDiagnosticResult {
+  final String reason;
+  final List<String> steps;
+  final SafeFixAction? suggestedFix;
+
+  const AiDiagnosticResult({
+    required this.reason,
+    this.steps = const [],
+    this.suggestedFix,
+  });
+
+  /// Formats the AI diagnosis section for clipboard / GitHub Issue reports.
+  String toReportSection() {
+    final buf = StringBuffer()
+      ..writeln()
+      ..writeln('--- AI-Assisted Diagnosis ---')
+      ..writeln('Reason: ${ErrorDiagnosticSnapshot.redactSensitiveData(reason)}');
+    if (steps.isNotEmpty) {
+      buf.writeln('Steps:');
+      for (var i = 0; i < steps.length; i++) {
+        buf.writeln('  ${i + 1}. ${ErrorDiagnosticSnapshot.redactSensitiveData(steps[i])}');
+      }
+    }
+    if (suggestedFix != null) {
+      buf.writeln('Suggested Safe Fix: ${suggestedFix!.id}');
+    }
+    return buf.toString().trimRight();
+  }
+}
+
 /// 100% offline rule-based error filter covering common Android & Windows failures.
 /// Returns `null` when an error is unknown so the UI can offer on-demand AI diagnosis.
 class OfflineErrorMatcher {

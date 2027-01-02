@@ -9,11 +9,12 @@ import 'package:localsend_app/provider/device_info_provider.dart';
 import 'package:localsend_app/provider/favorites_provider.dart';
 import 'package:localsend_app/provider/file_transfer_provider.dart';
 import 'package:localsend_app/provider/network/send_provider.dart';
+import 'package:localsend_app/util/error_diagnostics.dart';
 import 'package:localsend_app/util/favorites.dart';
 import 'package:localsend_app/util/native/taskbar_helper.dart';
 import 'package:localsend_app/widget/animations/initial_fade_transition.dart';
 import 'package:localsend_app/widget/animations/initial_slide_transition.dart';
-import 'package:localsend_app/widget/dialogs/error_dialog.dart';
+import 'package:localsend_app/widget/dialogs/error_diagnostic_dialog.dart';
 import 'package:localsend_app/widget/list_tile/device_list_tile.dart';
 import 'package:localsend_app/widget/responsive_list_view.dart';
 import 'package:localsend_isolates/model/device.dart';
@@ -226,9 +227,10 @@ class _SendPageState extends State<SendPage> with Refena {
                                           foregroundColor: Theme.of(context).colorScheme.warning,
                                           iconSize: 24,
                                         ),
-                                        onPressed: () async => showDialog(
-                                          context: context,
-                                          builder: (_) => ErrorDialog(error: sendState.errorMessage!),
+                                        onPressed: () async => ErrorDiagnosticDialog.captureAndShow(
+                                          context,
+                                          feature: DiagnosticFeature.fileTransfer,
+                                          error: sendState.errorMessage!,
                                         ),
                                         child: const Icon(Icons.info),
                                       ),
