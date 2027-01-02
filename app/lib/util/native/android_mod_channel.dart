@@ -143,6 +143,7 @@ void Function(String action, String version)? _updateNotificationHandler;
 void Function(String path, String type)? _floatingCaptureResultHandler;
 void Function(String action, Map<String, dynamic> data)? _transferNotificationHandler;
 void Function(double progress, String partial)? _tinyAsrProgressHandler;
+void Function(Uint8List chunk)? _pcmChunkHandler;
 bool _methodCallHandlerRegistered = false;
 
 void _ensureMethodCallHandler() {
@@ -186,6 +187,11 @@ void _ensureMethodCallHandler() {
         final progress = (args['progress'] as num?)?.toDouble() ?? 0.0;
         final partial = (args['partial'] as String?) ?? '';
         _tinyAsrProgressHandler?.call(progress, partial);
+      }
+    } else if (call.method == 'onPcmChunk') {
+      final args = call.arguments;
+      if (args is Uint8List) {
+        _pcmChunkHandler?.call(args);
       }
     }
   });
@@ -458,5 +464,31 @@ Future<void> tinyAsrCancel() async {
   if (!Platform.isAndroid) return;
   try {
     await _channel.invokeMethod<void>('tinyAsrCancel');
+  } catch (_) {}
+}
+
+/// Registers a callback invoked with raw 16 kHz mono 16-bit LE PCM mic chunks on Android.
+void setPcmChunkHandler(void Function(Uint8List chunk)? onChunk) {
+  if (!Platform.isAndroid) return;
+  _pcmChunkHandler = onChunk;
+  _ensureMethodCallHandler();
+}
+
+/// Starts live 16 kHz mono 16-bit PCM microphone streaming on Android (requires RECORD_AUDIO).
+Future<bool> startPcmMicStream() async {
+  if (!Platform.isAndroid) return false;
+  _ensureMethodCallHandler();
+  try {
+    return await _channel.invokeMethod<bool>('startPcmMicStream') ?? false;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Stops live PCM microphone streaming on Android.
+Future<void> stopPcmMicStream() async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _channel.invokeMethod<void>('stopPcmMicStream');
   } catch (_) {}
 }

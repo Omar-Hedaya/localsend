@@ -113,6 +113,37 @@ class TinyAsrService {
     }
   }
 
+  /// Ensures uncompressed `.tzf` + `silero_vad.onnx` exist on disk for native FFI `tinyasr_load_file`.
+  Future<({String asrPath, String vadPath})?> ensureUncompressedModelPaths(TinyAsrOfflineLang lang) async {
+    try {
+      final dir = await getModelDir();
+      final asrGzName = lang == TinyAsrOfflineLang.en ? enFileName : arFileName;
+      final asrRawName = asrGzName.replaceFirst('.gz', '');
+      final vadRawName = vadFileName.replaceFirst('.gz', '');
+
+      final asrGz = File(p.join(dir.path, asrGzName));
+      final vadGz = File(p.join(dir.path, vadFileName));
+      if (!await asrGz.exists() || !await vadGz.exists()) return null;
+
+      final asrRaw = File(p.join(dir.path, asrRawName));
+      final vadRaw = File(p.join(dir.path, vadRawName));
+
+      if (!await asrRaw.exists() || await asrRaw.length() == 0) {
+        final tmp = File('${asrRaw.path}.part');
+        await asrGz.openRead().transform(gzip.decoder).pipe(tmp.openWrite());
+        await tmp.rename(asrRaw.path);
+      }
+      if (!await vadRaw.exists() || await vadRaw.length() == 0) {
+        final tmp = File('${vadRaw.path}.part');
+        await vadGz.openRead().transform(gzip.decoder).pipe(tmp.openWrite());
+        await tmp.rename(vadRaw.path);
+      }
+      return (asrPath: asrRaw.path, vadPath: vadRaw.path);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<Map<String, int>> getDownloadedPackSizes() async {
     final sizes = <String, int>{};
     try {

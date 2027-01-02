@@ -15,10 +15,14 @@ import 'package:localsend_app/provider/selection/selected_sending_files_provider
 import 'package:localsend_app/provider/settings_provider.dart';
 import 'package:localsend_app/util/ai_assistant_service.dart';
 import 'package:localsend_app/util/mod_strings.dart';
+import 'package:localsend_app/util/native/android_mod_channel.dart';
 import 'package:localsend_app/util/native/cross_file_converters.dart';
+import 'package:localsend_app/util/tinyasr_ffi.dart';
+import 'package:localsend_app/util/tinyasr_service.dart';
 import 'package:localsend_app/widget/ai_rich_message.dart';
 import 'package:localsend_app/widget/ai_usage_cards.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:refena_flutter/refena_flutter.dart';
 
 enum _AiQuickMode {
@@ -203,6 +207,14 @@ class _AiTabState extends State<AiTab> with Refena {
   String? _statusText;
   bool _userScrolledUp = false;
 
+  bool _isListening = false;
+  bool _isPreparingMic = false;
+  TinyAsrOfflineLang _micLang = TinyAsrOfflineLang.ar;
+  TinyAsrStreamingSession? _micSession;
+  String _micBaseText = '';
+  Timer? _micPulseTimer;
+  bool _micPulseOn = false;
+
   @override
   void initState() {
     super.initState();
@@ -211,12 +223,247 @@ class _AiTabState extends State<AiTab> with Refena {
   }
 
   @override
+  void deactivate() {
+    if (_isListening || _micSession != null) {
+      unawaited(_stopMicDictation(finalize: false));
+    }
+    super.deactivate();
+  }
+
+  @override
   void dispose() {
+    _micPulseTimer?.cancel();
+    _micPulseTimer = null;
+    if (_isListening || _micSession != null) {
+      setPcmChunkHandler(null);
+      unawaited(stopPcmMicStream());
+      _micSession?.dispose();
+      _micSession = null;
+    }
     _activeHandle?.cancel();
     _scrollController.removeListener(_onScrollChanged);
     _inputController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  void _showMicSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  void _appendTranscriptToInput(String transcript) {
+    final clean = TinyAsrService.cleanTranscriptText(transcript);
+    final base = _micBaseText.trimRight();
+    final combined = clean.isEmpty ? base : (base.isEmpty ? clean : '$base $clean');
+    _inputController.value = TextEditingValue(
+      text: combined,
+      selection: TextSelection.collapsed(offset: combined.length),
+    );
+  }
+
+  Future<bool> _ensureMicPermission() async {
+    if (!Platform.isAndroid) return true;
+    try {
+      final status = await Permission.microphone.status;
+      if (status.isGranted) return true;
+      final req = await Permission.microphone.request();
+      if (req.isGranted) return true;
+      _showMicSnack('صلاحية الميكروفون مطلوبة للإملاء الصوتي.');
+      return false;
+    } catch (_) {
+      _showMicSnack('تعذر التحقق من صلاحية الميكروفون.');
+      return false;
+    }
+  }
+
+  Future<bool> _confirmAndDownloadMicModel(TinyAsrOfflineLang lang) async {
+    final service = TinyAsrService.instance;
+    if (await service.isModelReady(lang: lang)) return true;
+    if (!mounted) return false;
+
+    final sizeLabel = service.expectedSizeLabelFor(lang);
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogCtx) {
+        var downloading = false;
+        var progress = 0.0;
+        String? error;
+        return StatefulBuilder(
+          builder: (ctx, setDialogState) => Directionality(
+            textDirection: TextDirection.rtl,
+            child: AlertDialog(
+              title: Text('تنزيل موديل «${lang.label}»'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('سيتم تنزيل موديل TinyASR (${lang.label}) مرة واحدة ليعمل محلياً بدون إنترنت. الحجم التقريبي: $sizeLabel.'),
+                  if (downloading) ...[
+                    const SizedBox(height: 12),
+                    LinearProgressIndicator(value: progress > 0 ? progress : null),
+                    const SizedBox(height: 6),
+                    Text('${(progress * 100).round()}%'),
+                  ],
+                  if (error != null) ...[
+                    const SizedBox(height: 8),
+                    Text(error!, style: TextStyle(color: Theme.of(ctx).colorScheme.error, fontSize: 12)),
+                  ],
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () {
+                    if (downloading) service.cancelDownload();
+                    Navigator.of(dialogCtx).pop(false);
+                  },
+                  child: const Text('إلغاء'),
+                ),
+                if (!downloading)
+                  FilledButton(
+                    onPressed: () async {
+                      setDialogState(() {
+                        downloading = true;
+                        progress = 0.0;
+                        error = null;
+                      });
+                      final ok = await service.downloadModel(
+                        lang: lang,
+                        onProgress: (p, _, _) {
+                          if (!dialogCtx.mounted) return;
+                          setDialogState(() => progress = p);
+                        },
+                      );
+                      if (!dialogCtx.mounted) return;
+                      if (ok) {
+                        Navigator.of(dialogCtx).pop(true);
+                      } else {
+                        setDialogState(() {
+                          downloading = false;
+                          error = 'تعذر تنزيل الموديل. تحقق من الاتصال وحاول مرة أخرى.';
+                        });
+                      }
+                    },
+                    child: const Text('تنزيل وبدء'),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    return result == true;
+  }
+
+  Future<void> _toggleMicDictation() async {
+    if (_isPreparingMic) return;
+    if (_isListening) {
+      await _stopMicDictation(finalize: true);
+      return;
+    }
+
+    if (!Platform.isAndroid && !Platform.isWindows) {
+      _showMicSnack('الإملاء الصوتي غير متصل على هذا النظام حالياً.');
+      return;
+    }
+
+    if (!await _ensureMicPermission()) return;
+    if (!mounted) return;
+
+    if (!TinyAsrFfi.instance.isAvailable) {
+      _showMicSnack('مكتبة TinyASR الأصلية (libtinyasr.so / tinyasr.dll) غير متوفرة في هذا البناء بعد.');
+      return;
+    }
+
+    final ready = await _confirmAndDownloadMicModel(_micLang);
+    if (!ready || !mounted) return;
+
+    setState(() => _isPreparingMic = true);
+    try {
+      final paths = await TinyAsrService.instance.ensureUncompressedModelPaths(_micLang);
+      if (paths == null) {
+        _showMicSnack('تعذر تجهيز ملفات الموديل المحلي.');
+        return;
+      }
+
+      final session = TinyAsrFfi.instance.openSession(
+        asrModelPath: paths.asrPath,
+        vadModelPath: paths.vadPath,
+        langCode: _micLang.code,
+      );
+      if (session == null) {
+        _showMicSnack('تعذر بدء جلسة TinyASR المحلية.');
+        return;
+      }
+
+      _micBaseText = _inputController.text;
+      _micSession = session;
+
+      setPcmChunkHandler((chunk) {
+        if (!_isListening || !mounted) return;
+        final text = _micSession?.pushPcm16(chunk) ?? '';
+        _appendTranscriptToInput(text);
+      });
+
+      final started = await startPcmMicStream();
+      if (!started) {
+        setPcmChunkHandler(null);
+        session.dispose();
+        _micSession = null;
+        _showMicSnack(
+          Platform.isWindows
+              ? 'التقاط الميكروفون المباشر لـ Windows قيد التجهيز — يمكنك استخدام الكتابة أو النسخ.'
+              : 'تعذر تشغيل الميكروفون لالتقاط الصوت.',
+        );
+        return;
+      }
+
+      if (!mounted) {
+        await _stopMicDictation(finalize: false);
+        return;
+      }
+
+      _micPulseTimer?.cancel();
+      _micPulseOn = true;
+      _micPulseTimer = Timer.periodic(const Duration(milliseconds: 550), (_) {
+        if (!mounted || !_isListening) return;
+        setState(() => _micPulseOn = !_micPulseOn);
+      });
+
+      setState(() => _isListening = true);
+    } finally {
+      if (mounted) {
+        setState(() => _isPreparingMic = false);
+      }
+    }
+  }
+
+  Future<void> _stopMicDictation({required bool finalize}) async {
+    _micPulseTimer?.cancel();
+    _micPulseTimer = null;
+    _micPulseOn = false;
+
+    setPcmChunkHandler(null);
+    await stopPcmMicStream();
+
+    final session = _micSession;
+    _micSession = null;
+    if (session != null) {
+      if (finalize) {
+        final refined = session.finish();
+        if (mounted && refined.isNotEmpty) {
+          _appendTranscriptToInput(refined);
+        }
+      }
+      session.dispose();
+    }
+
+    if (mounted) {
+      setState(() => _isListening = false);
+    }
   }
 
   void _onScrollChanged() {
@@ -322,6 +569,9 @@ class _AiTabState extends State<AiTab> with Refena {
   }
 
   Future<void> _sendPrompt({String? overrideText, bool isRegenerate = false, int? truncateFromIndex}) async {
+    if (_isListening || _micSession != null) {
+      await _stopMicDictation(finalize: true);
+    }
     final rawText = (overrideText ?? _inputController.text).trim();
     final attName = isRegenerate ? null : _pendingAttachmentName;
     final attExcerpt = isRegenerate ? null : _pendingAttachmentExcerpt;
@@ -1512,14 +1762,51 @@ class _AiTabState extends State<AiTab> with Refena {
                     keyboardType: TextInputType.multiline,
                     textInputAction: TextInputAction.newline,
                     decoration: InputDecoration(
-                      hintText: ModStrings.aiComposerHint,
+                      hintText: _isListening ? 'جارٍ الاستماع (${_micLang.label})...' : ModStrings.aiComposerHint,
                       border: InputBorder.none,
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                     ),
                   ),
                 ),
-                const SizedBox(width: 4),
+                InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: _isListening
+                      ? null
+                      : () => setState(
+                          () => _micLang = _micLang == TinyAsrOfflineLang.ar ? TinyAsrOfflineLang.en : TinyAsrOfflineLang.ar,
+                        ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+                    child: Text(
+                      _micLang == TinyAsrOfflineLang.ar ? 'ع' : 'EN',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: _isListening ? colors.primary : colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: _isListening ? 'إيقاف الإملاء الصوتي' : 'إملاء صوتي محلي (TinyASR)',
+                  onPressed: _isPreparingMic ? null : () => unawaited(_toggleMicDictation()),
+                  icon: _isPreparingMic
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: _isListening ? colors.error.withValues(alpha: _micPulseOn ? 0.28 : 0.12) : Colors.transparent,
+                          ),
+                          child: Icon(
+                            _isListening ? Icons.mic_rounded : Icons.mic_none_rounded,
+                            color: _isListening ? colors.error : colors.onSurfaceVariant,
+                          ),
+                        ),
+                ),
+                const SizedBox(width: 2),
                 if (_loading)
                   IconButton.filled(
                     tooltip: ModStrings.aiStop,

@@ -83,6 +83,7 @@ class MainActivity : FlutterActivity() {
     private var audioPlayer: MediaPlayer? = null
     private var audioCompleted = false
     private var tinyAsrBridge: TinyAsrBridge? = null
+    private var pcmMicStreamer: PcmMicStreamer? = null
 
     /// share_handler drops share intents arriving via onNewIntent while the Dart side
     /// is not subscribed to its media stream yet, which happens when this singleTask
@@ -529,6 +530,22 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
 
+                "startPcmMicStream" -> {
+                    if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        result.error("MIC_PERMISSION_DENIED", "RECORD_AUDIO permission not granted", null)
+                        return@setMethodCallHandler
+                    }
+                    val streamer = pcmMicStreamer ?: PcmMicStreamer { chunk ->
+                        modMethodChannel?.invokeMethod("onPcmChunk", chunk)
+                    }.also { pcmMicStreamer = it }
+                    result.success(streamer.start())
+                }
+
+                "stopPcmMicStream" -> {
+                    pcmMicStreamer?.stop()
+                    result.success(null)
+                }
+
                 else -> result.notImplemented()
             }
         }
@@ -943,6 +960,8 @@ class MainActivity : FlutterActivity() {
             stopAudioPlayer()
             tinyAsrBridge?.destroy()
             tinyAsrBridge = null
+            pcmMicStreamer?.stop()
+            pcmMicStreamer = null
         } catch (_: Exception) {
         }
         super.onDestroy()
